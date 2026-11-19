@@ -9,11 +9,11 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use anyhow::{self as ah, Context as _, format_err as err};
-use chrono::prelude::*;
 use cms_ident::{CheckedIdent, CheckedIdentElem, Tail};
 use cms_socket::{CmsSocketConn, MsgSerde as _};
 use cms_socket_db::{Msg as MsgDb, SOCK_FILE as SOCK_FILE_DB};
 use cms_socket_post::{Msg as MsgPost, SOCK_FILE as SOCK_FILE_POST};
+use jiff::Timestamp;
 use lru::LruCache;
 use std::{
     collections::HashMap,
@@ -23,8 +23,8 @@ use std::{
 const DEBUG: bool = false;
 const MACRO_CACHE_SIZE: usize = 512;
 
-fn epoch_stamp(seconds: u64) -> DateTime<Utc> {
-    DateTime::from_timestamp(seconds.try_into().unwrap_or_default(), 0).unwrap_or_default()
+fn epoch_stamp(seconds: u64) -> Timestamp {
+    Timestamp::from_second(seconds.try_into().unwrap_or_default()).unwrap_or_default()
 }
 
 #[derive(Clone, Debug, Default)]
@@ -40,7 +40,7 @@ pub struct CommGetPage {
 pub struct CommPage {
     pub title: Option<String>,
     pub data: Option<String>,
-    pub stamp: Option<DateTime<Utc>>,
+    pub stamp: Option<Timestamp>,
     pub redirect: Option<String>,
 }
 
@@ -49,7 +49,7 @@ pub struct CommSubPages {
     pub names: Vec<String>,
     pub nav_labels: Vec<String>,
     pub nav_stops: Vec<bool>,
-    pub stamps: Vec<DateTime<Utc>>,
+    pub stamps: Vec<Timestamp>,
     pub prios: Vec<u64>,
 }
 

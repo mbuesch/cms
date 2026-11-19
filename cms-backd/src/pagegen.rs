@@ -17,8 +17,8 @@ use crate::{
     resolver::Resolver,
 };
 use anyhow::{self as ah, format_err as err};
-use chrono::prelude::*;
 use cms_ident::{CheckedIdent, UrlComp};
+use jiff::Timestamp;
 use std::{fmt::Write as _, sync::Arc, write as wr, writeln as ln};
 
 const DEFAULT_HTML_ALLOC: usize = 1024 * 64;
@@ -189,12 +189,12 @@ impl<'a> PageGen<'a> {
         path: Option<&CheckedIdent>,
         title: &str,
         page_content: &str,
-        stamp: &DateTime<Utc>,
+        stamp: &Timestamp,
         navtree: &NavTree,
         homestr: &str,
     ) -> ah::Result<()> {
         let c = &self.config;
-        let page_stamp = stamp.format("%A %d %B %Y %H:%M");
+        let page_stamp = stamp.strftime("%A %d %B %Y %H:%M");
 
         ln!(b, r#"<div class="titlebar">"#)?;
         ln!(b, r#"    <div class="logo">"#)?;
@@ -246,8 +246,8 @@ impl<'a> PageGen<'a> {
         title: &str,
         headers: &str,
         data: &str,
-        now: &DateTime<Utc>,
-        stamp: &DateTime<Utc>,
+        now: &Timestamp,
+        stamp: &Timestamp,
         navtree: &NavTree,
         homestr: &str,
     ) -> ah::Result<String> {
@@ -255,7 +255,7 @@ impl<'a> PageGen<'a> {
         let mut b = String::with_capacity(DEFAULT_HTML_ALLOC);
 
         let title = title.trim();
-        let now = now.to_rfc3339_opts(SecondsFormat::Secs, true);
+        let now = now.strftime("%Y-%m-%dT%H:%M:%SZ");
 
         let headers = headers
             .lines()
@@ -301,8 +301,8 @@ impl<'a> PageGen<'a> {
         title: &str,
         headers: &str,
         data: &str,
-        now: &DateTime<Utc>,
-        stamp: &DateTime<Utc>,
+        now: &Timestamp,
+        stamp: &Timestamp,
         navtree: &NavTree,
         homestr: &str,
     ) -> CmsReply {

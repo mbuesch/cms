@@ -11,7 +11,6 @@ publish = false
 [dependencies]
 anyhow = { workspace = true }
 base64 = { workspace = true }
-chrono = { workspace = true }
 clap = { workspace = true, features = [ "derive" ] }
 cms-ident = { workspace = true }
 cms-socket = { workspace = true }
@@ -21,6 +20,7 @@ cms-socket-post = { workspace = true }
 configparser = { workspace = true }
 html-escape = { workspace = true }
 image = { workspace = true, default-features = false, features = [ "jpeg", "png", "gif", "webp" ] }
+jiff = { workspace = true }
 lru = { workspace = true }
 multer = { workspace = true, features = [ "tokio-io" ] }
 peekable-fwd-bwd = { workspace = true }

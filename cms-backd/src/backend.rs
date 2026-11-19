@@ -22,8 +22,8 @@ use crate::{
 };
 use anyhow as ah;
 use base64::prelude::*;
-use chrono::prelude::*;
 use cms_ident::{CheckedIdent, UrlComp};
+use jiff::Timestamp;
 use std::{io::Cursor, path::Path, sync::Arc};
 
 #[rustfmt::skip]
@@ -147,7 +147,7 @@ impl CmsBack {
         homestr = resolve!(self.comm, get, self.config, vars, homestr)?;
 
         // Generate the page.
-        let now = Utc::now();
+        let now = Timestamp::now();
         Ok(PageGen::new(get, Arc::clone(&self.config)).generate(
             Some(&get.path),
             &title,
@@ -385,7 +385,7 @@ impl CmsBack {
         let homestr = self.comm.get_db_string("home").await.unwrap_or_default();
         let homestr = resolve!(self.comm, get, self.config, vars, homestr).unwrap_or_default();
         let navtree = NavTree::build(&mut self.comm, &CheckedIdent::ROOT, Some(&get.path)).await;
-        let now = Utc::now();
+        let now = Timestamp::now();
         error = PageGen::new(get, Arc::clone(&self.config)).generate(
             None,
             &title,

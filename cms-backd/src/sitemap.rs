@@ -13,8 +13,8 @@ use crate::{
     config::CmsConfig,
 };
 use anyhow as ah;
-use chrono::prelude::*;
 use cms_ident::{CheckedIdent, UrlComp};
+use jiff::Timestamp;
 use std::{fmt::Write as _, sync::Arc, write as wr, writeln as ln};
 
 const MAX_DEPTH: usize = 64;
@@ -61,7 +61,7 @@ async fn do_build_elems(
     ctx: &mut SiteMapContext<'_>,
     elems: &mut Vec<SiteMapElem>,
     ident: &CheckedIdent,
-    stamp: DateTime<Utc>,
+    stamp: Timestamp,
     nav_stop: bool,
     depth: usize,
 ) -> ah::Result<()> {
@@ -84,7 +84,7 @@ async fn do_build_elems(
         priority = "0.3".to_string();
     } else {
         // Pages, main page and sub groups
-        lastmod = stamp.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        lastmod = stamp.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
         changefreq = String::new();
         priority = "0.7".to_string();
     }

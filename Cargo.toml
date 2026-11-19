@@ -31,12 +31,12 @@ authors = [ "Michael Büsch <m@bues.ch>" ]
 [workspace.dependencies]
 anyhow = "1"
 base64 = "0.23"
-chrono = "0.4"
 clap = "4"
 configparser = "3"
 html-escape = "0.3"
 image = { version = "0.25", default-features = false }
 inotify = "0.11"
+jiff = "1"
 libc = "0.2"
 lru = "0.19"
 multer = "3"
