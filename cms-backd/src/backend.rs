@@ -200,8 +200,14 @@ impl CmsBack {
                     _ => 95,
                 };
                 let image = image.thumbnail(
-                    width.clamp(0, 1024 * 64).try_into().unwrap(),
-                    height.clamp(0, 1024 * 64).try_into().unwrap(),
+                    width
+                        .clamp(1, image.width().min(1024).into())
+                        .try_into()
+                        .unwrap(),
+                    height
+                        .clamp(1, image.height().min(1024).into())
+                        .try_into()
+                        .unwrap(),
                 );
                 let mut img_data = Vec::with_capacity(img_data.len());
                 let mut enc =
