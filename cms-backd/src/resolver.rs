@@ -566,6 +566,7 @@ impl<'a> Resolver<'a> {
     /// Statement: $(substr STRING, START, END)
     ///
     /// Returns: The sub string of STRING starting at START index up to (but not including) END index.
+    /// Returns an error if the clamped START index is greater than END.
     async fn expand_statement_substr(&mut self, chars: &mut Chars<'_>) -> ah::Result<String> {
         let args = self.parse_args(chars).await?;
         let nargs = args.len();
@@ -586,8 +587,10 @@ impl<'a> Resolver<'a> {
         };
         start = start.min(string.len());
         end = end.min(string.len());
-        let substr = string[start..end].iter().collect();
-        Ok(substr)
+        let Some(slice) = string.get(start..end) else {
+            return self.stmterr("SUBSTR: START is bigger than END");
+        };
+        Ok(slice.iter().collect::<String>())
     }
 
     /// Sanitize a string.
@@ -709,6 +712,7 @@ impl<'a> Resolver<'a> {
     /// Statement: $(random BEGIN, END)
     ///
     /// Returns: A random integer in the range from BEGIN to END (including both end points).
+    /// Returns an error if BEGIN is greater than END.
     async fn expand_statement_random(&mut self, chars: &mut Chars<'_>) -> ah::Result<String> {
         let args = self.parse_args(chars).await?;
         let nargs = args.len();
@@ -731,6 +735,9 @@ impl<'a> Resolver<'a> {
         } else {
             65535
         };
+        if begin > end {
+            return self.stmterr("RANDOM: BEGIN is bigger than END");
+        }
         let random: i64 = rng().random_range(begin..=end);
         Ok(random.to_string())
     }
@@ -1049,13 +1056,16 @@ impl<'a> Resolver<'a> {
     }
 
     fn insert_indices(&self, mut data: String) -> ah::Result<String> {
-        let mut offs = 0;
+        let mut offs = 0_usize;
         for index_ref in &self.index_refs {
             let idx_data = self.create_index()?;
             let idx_data = idx_data.trim_end();
-            let cur_offs = offs + index_ref.char_index();
-            let a = &data[0..cur_offs];
-            let b = &data[cur_offs..];
+            let Some(cur_offs) = offs.checked_add(index_ref.char_index()) else {
+                return self.stmterr("INDEX: invalid insertion position");
+            };
+            let (Some(a), Some(b)) = (data.get(..cur_offs), data.get(cur_offs..)) else {
+                return self.stmterr("INDEX: invalid insertion position");
+            };
             data = format!("{a}{idx_data}{b}");
             offs += idx_data.len();
         }
@@ -1078,6 +1088,87 @@ impl<'a> Resolver<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{cookie::Cookie, query::Query};
+    use std::path::Path;
+
+    async fn resolve(input: &str) -> ah::Result<String> {
+        let mut comm = CmsComm::new(Path::new("."));
+        let get = CmsGetArgs {
+            host: String::new(),
+            path: CheckedIdent::default(),
+            cookie: Cookie::new(vec![]),
+            query: Query::new(HashMap::new()),
+            https: false,
+        };
+        let vars = ResolverVars::new();
+        Resolver::new(
+            &mut comm,
+            &get,
+            Arc::new(CmsConfig::default()),
+            &get.path,
+            &vars,
+        )
+        .run(input)
+        .await
+    }
+
+    #[tokio::test]
+    async fn test_substr_ranges() {
+        for (input, expected) in [
+            ("$(substr abcdef, 5, 3)", "SUBSTR: START is bigger than END"),
+            ("$(substr abc, 9, 2)", "SUBSTR: START is bigger than END"),
+        ] {
+            assert!(
+                resolve(input)
+                    .await
+                    .unwrap_err()
+                    .to_string()
+                    .contains(expected)
+            );
+        }
+        for (input, expected) in [
+            ("$(substr aé日z, 1, 3)", "é日"),
+            ("$(substr abc, 2)", "c"),
+            ("$(substr abc, 2, 9)", "c"),
+            ("$(substr abc, 9, 8)", ""),
+        ] {
+            assert_eq!(resolve(input).await.unwrap(), expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn test_random_ranges() {
+        for input in ["$(random 5, 3)", "$(random 65536)"] {
+            assert!(
+                resolve(input)
+                    .await
+                    .unwrap_err()
+                    .to_string()
+                    .contains("RANDOM: BEGIN is bigger than END")
+            );
+        }
+        assert_eq!(resolve("$(random -4, -4)").await.unwrap(), "-4");
+        let value: i64 = resolve("$(random -2, 2)").await.unwrap().parse().unwrap();
+        assert!((-2..=2).contains(&value));
+    }
+
+    #[tokio::test]
+    async fn test_index_insertion_positions() {
+        for input in ["$(if ,AAAA$(index),)", "$(if ,A$(index),é)"] {
+            assert!(
+                resolve(input)
+                    .await
+                    .unwrap_err()
+                    .to_string()
+                    .contains("INDEX: invalid insertion position")
+            );
+        }
+        let index = "    <ul>\n    </ul>";
+        assert_eq!(
+            resolve("é$(index)x$(index)").await.unwrap(),
+            format!("é{index}x{index}")
+        );
+    }
 
     #[test]
     fn test_escape() {

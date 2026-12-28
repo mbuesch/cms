@@ -52,6 +52,17 @@ pub struct CmsConfig {
     url_base: String,
 }
 
+#[cfg(test)]
+impl Default for CmsConfig {
+    fn default() -> Self {
+        Self {
+            debug: false,
+            domain: "example.com".to_string(),
+            url_base: "/cms".to_string(),
+        }
+    }
+}
+
 impl CmsConfig {
     pub fn new() -> ah::Result<Self> {
         let mut ini = Ini::new_cs();
