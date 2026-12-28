@@ -1,3 +1,4 @@
-*~
 *.swp
+*~
+/.mcp.json
 /target/
