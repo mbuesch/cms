@@ -25,6 +25,10 @@ impl CmsSocketConnSync {
         Self { stream }
     }
 
+    pub fn from_stream(stream: UnixStream) -> Self {
+        Self::new(stream)
+    }
+
     pub fn connect(path: &Path) -> ah::Result<Self> {
         Ok(Self::new(UnixStream::connect(path)?))
     }

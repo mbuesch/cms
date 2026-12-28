@@ -36,6 +36,7 @@ cargo audit --deny warnings bin \
     target/release/cms-cgi \
     target/release/cms-fsd \
     target/release/cms-postd \
+    target/release/cms-postd-python \
     || die "Cargo audit failed."
 
 # vim: ts=4 sw=4 expandtab

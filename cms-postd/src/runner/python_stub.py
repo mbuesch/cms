@@ -50,11 +50,17 @@ class CMSFormFields:
         except ValueError:
             return default
 
+# Add post.py directory to include search path so that
+# the post handler can import from it.
+import sys
+sys.path.insert(0, handler_mod_dir)
+
 # Import the post handler module file.
-import importlib
-import importlib.machinery
-loader = importlib.machinery.SourceFileLoader(handler_mod_name, handler_mod_path)
-module = loader.load_module()
+import importlib.util
+spec = importlib.util.spec_from_file_location('cms_post_handler', handler_mod_path)
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
 
 module.CMSPostException = CMSPostException
 CMSFormFields.CMSPostException = CMSPostException
@@ -63,12 +69,6 @@ CMSFormFields.CMSPostException = CMSPostException
 post_handler = getattr(module, 'post', None)
 if post_handler is None:
     raise CMSPostException('No post() handler function found in module.')
-
-# Add post.py directory to include search path so that
-# the post handler can import from it.
-import sys
-if handler_mod_dir not in sys.path:
-    sys.path.insert(0, handler_mod_dir)
 
 # Run the post handler.
 reply_body, reply_mime = post_handler(

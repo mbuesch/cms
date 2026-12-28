@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+mod limits;
 mod reply;
 mod request;
 mod runner;

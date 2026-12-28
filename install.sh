@@ -122,6 +122,7 @@ install_postd()
     do_install \
         -o root -g root -m 0755 \
         "$target/cms-postd" \
+        "$target/cms-postd-python" \
         /opt/cms/bin/
 
     do_install \

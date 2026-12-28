@@ -353,7 +353,7 @@ impl CmsBack {
             }
         };
 
-        let Ok(CommPostHandlerResult { error, body, mime }) = self
+        let CommPostHandlerResult { error, body, mime } = self
             .comm
             .run_post_handler(CommRunPostHandler {
                 path,
@@ -361,9 +361,11 @@ impl CmsBack {
                 form_fields: form_fields.into_items(),
             })
             .await
-        else {
-            return Ok(CmsReply::internal_error("Invalid postd reply"));
-        };
+            .map_err(|e| {
+                eprintln!("POST handler error: {e:#}");
+                e
+            })
+            .context("Run POST handler")?;
         let error = error.trim();
 
         if !error.is_empty() {

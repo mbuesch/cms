@@ -2,6 +2,7 @@
 
 [package]
 name = "cms-postd"
+default-run = "cms-postd"
 version = "1.0.0"
 edition = { workspace = true }
 license = { workspace = true }
@@ -15,6 +16,7 @@ cms-ident = { workspace = true }
 cms-socket = { workspace = true }
 cms-socket-post = { workspace = true }
 pyo3 = { workspace = true, features = [ "abi3", "auto-initialize", "anyhow" ] }
-tokio = { workspace = true, features = [ "rt", "rt-multi-thread", "sync", "signal", "macros", "fs", "io-util", "time" ] }
+rustix = { workspace = true, features = [ "process" ] }
+tokio = { workspace = true, features = [ "rt", "rt-multi-thread", "sync", "signal", "macros", "fs", "io-util", "time", "process" ] }
 
 # vim: ts=4 sw=4 expandtab

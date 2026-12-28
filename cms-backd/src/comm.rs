@@ -18,10 +18,13 @@ use lru::LruCache;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    time::Duration,
 };
+use tokio::time::timeout;
 
 const DEBUG: bool = false;
 const MACRO_CACHE_SIZE: usize = 512;
+const POST_REPLY_TIMEOUT: Duration = Duration::from_secs(15);
 
 fn epoch_stamp(seconds: u64) -> Timestamp {
     Timestamp::from_second(seconds.try_into().unwrap_or_default()).unwrap_or_default()
@@ -120,13 +123,22 @@ impl CmsComm {
         if DEBUG {
             println!("Post comm: {request:?}");
         }
-        let sock = self.sock_post().await?;
-        sock.send_msg(request).await?;
-        if let Some(reply) = sock.recv_msg(MsgPost::try_msg_deserialize).await? {
-            Ok(reply)
-        } else {
-            Err(err!("cms-postd disconnected"))
+        let result = async {
+            let sock = self.sock_post().await?;
+            sock.send_msg(request).await?;
+            timeout(
+                POST_REPLY_TIMEOUT,
+                sock.recv_msg(MsgPost::try_msg_deserialize),
+            )
+            .await
+            .context("Timed out waiting for cms-postd reply")??
+            .context("cms-postd disconnected")
         }
+        .await;
+        if result.is_err() {
+            self.sock_post = None;
+        }
+        result
     }
 
     pub async fn get_db_page(&mut self, get: CommGetPage) -> ah::Result<CommPage> {
@@ -285,8 +297,8 @@ impl CmsComm {
                 query: run.query,
                 form_fields: run.form_fields,
             })
-            .await;
-        if let Ok(MsgPost::PostHandlerResult { error, body, mime }) = reply {
+            .await?;
+        if let MsgPost::PostHandlerResult { error, body, mime } = reply {
             Ok(CommPostHandlerResult { error, body, mime })
         } else {
             Err(err!("RunPostHandler: Invalid postd reply."))

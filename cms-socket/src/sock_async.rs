@@ -76,6 +76,13 @@ impl CmsSocketConn {
         Self { stream }
     }
 
+    pub fn from_std_stream(stream: std::os::unix::net::UnixStream) -> ah::Result<Self> {
+        stream
+            .set_nonblocking(true)
+            .context("Set socket non-blocking")?;
+        Ok(Self::new(UnixStream::from_std(stream)?))
+    }
+
     pub async fn connect(path: &Path) -> ah::Result<Self> {
         Ok(Self::new(UnixStream::connect(path).await?))
     }
