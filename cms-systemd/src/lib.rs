@@ -12,8 +12,6 @@ use anyhow::{self as ah, Context as _, format_err as err};
 use std::os::{fd::FromRawFd as _, unix::net::UnixListener};
 
 /// Create a new [UnixListener] with the socket provided by systemd.
-///
-/// All environment variables related to this operation will be cleared.
 pub fn unix_from_systemd() -> ah::Result<Option<UnixListener>> {
     if sd_notify::booted().unwrap_or(false) {
         let mut fds = sd_notify::listen_fds().context("Systemd listen_fds")?;
