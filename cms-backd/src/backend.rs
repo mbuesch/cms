@@ -20,11 +20,83 @@ use crate::{
     resolver::{Resolver, ResolverVars, getvar},
     sitemap::{SiteMap, SiteMapContext},
 };
-use anyhow as ah;
+use anyhow::{self as ah, Context as _};
 use base64::prelude::*;
 use cms_ident::{CheckedIdent, UrlComp};
 use jiff::Timestamp;
-use std::{io::Cursor, path::Path, sync::Arc};
+use std::{io::Cursor, path::Path, sync::Arc, time::Duration};
+use tokio::{sync::Semaphore, task, time::timeout};
+
+const THUMBNAIL_MAX_DIMENSION: u32 = 8192;
+const THUMBNAIL_MAX_ALLOC: u64 = 128 * 1024 * 1024;
+const THUMBNAIL_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
+static THUMBNAIL_SLOTS: Semaphore = Semaphore::const_new(2);
+
+fn decode_thumbnail(
+    mut reader: image::ImageReader<Cursor<Vec<u8>>>,
+) -> image::ImageResult<image::DynamicImage> {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(THUMBNAIL_MAX_DIMENSION);
+    limits.max_image_height = Some(THUMBNAIL_MAX_DIMENSION);
+    limits.max_alloc = Some(THUMBNAIL_MAX_ALLOC);
+    reader.limits(limits);
+    reader.decode()
+}
+
+async fn make_thumbnail(
+    img_data: Vec<u8>,
+    width: i64,
+    height: i64,
+    quality: u8,
+    slots: &'static Semaphore,
+) -> ah::Result<CmsReply> {
+    let permit = match timeout(THUMBNAIL_WAIT_TIMEOUT, slots.acquire()).await {
+        Ok(permit) => permit.context("Thumbnail semaphore closed")?,
+        Err(_) => {
+            return Ok(CmsReply::service_unavailable(
+                "Thumbnail generation is busy",
+            ));
+        }
+    };
+    task::spawn_blocking(move || {
+        let _permit = permit; // Keep the semaphore permit alive for the duration of this thread.
+        let reader = match image::ImageReader::new(Cursor::new(img_data)).with_guessed_format() {
+            Ok(reader) => reader,
+            Err(_) => return CmsReply::not_found("Invalid image format"),
+        };
+        match reader.format() {
+            Some(
+                image::ImageFormat::Png
+                | image::ImageFormat::Gif
+                | image::ImageFormat::WebP
+                | image::ImageFormat::Jpeg,
+            ) => {}
+            _ => return CmsReply::not_found("Unsupported image format"),
+        }
+        let image = match decode_thumbnail(reader) {
+            Ok(image) => image,
+            Err(_) => return CmsReply::not_found("Image decode failed"),
+        };
+        let image = image.thumbnail(
+            width
+                .clamp(1, image.width().min(1024).into())
+                .try_into()
+                .unwrap(),
+            height
+                .clamp(1, image.height().min(1024).into())
+                .try_into()
+                .unwrap(),
+        );
+        let mut img_data = Vec::new();
+        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut img_data, quality);
+        if enc.encode_image(&image).is_err() {
+            return CmsReply::internal_error("Thumbnail encoding failed");
+        }
+        CmsReply::ok(img_data, "image/jpeg")
+    })
+    .await
+    .context("Thumbnail worker failed")
+}
 
 #[rustfmt::skip]
 macro_rules! make_resolver_vars {
@@ -173,6 +245,16 @@ impl CmsBack {
         };
         if img_name.ends_with(".svg") {
             Ok(CmsReply::ok(img_data, "image/svg+xml"))
+        } else if thumb {
+            let width = get.query.get_int("w").unwrap_or(300);
+            let height = get.query.get_int("h").unwrap_or(300);
+            let quality = match get.query.get_int("q").unwrap_or(1).clamp(0, 3) {
+                0 => 65,
+                1 => 75,
+                2 => 85,
+                _ => 95,
+            };
+            make_thumbnail(img_data, width, height, quality, &THUMBNAIL_SLOTS).await
         } else {
             let img_cursor = Cursor::new(&img_data);
             let image = match image::ImageReader::new(img_cursor).with_guessed_format() {
@@ -186,39 +268,7 @@ impl CmsBack {
                 Some(image::ImageFormat::Jpeg) => "image/jpeg",
                 _ => return Ok(CmsReply::not_found("Unsupported image format")),
             };
-            if thumb {
-                let image = match image.decode() {
-                    Ok(image) => image,
-                    Err(_) => return Ok(CmsReply::not_found("Image decode failed")),
-                };
-                let width = get.query.get_int("w").unwrap_or(300);
-                let height = get.query.get_int("h").unwrap_or(300);
-                let quality = match get.query.get_int("q").unwrap_or(1).clamp(0, 3) {
-                    0 => 65,
-                    1 => 75,
-                    2 => 85,
-                    _ => 95,
-                };
-                let image = image.thumbnail(
-                    width
-                        .clamp(1, image.width().min(1024).into())
-                        .try_into()
-                        .unwrap(),
-                    height
-                        .clamp(1, image.height().min(1024).into())
-                        .try_into()
-                        .unwrap(),
-                );
-                let mut img_data = Vec::with_capacity(img_data.len());
-                let mut enc =
-                    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut img_data, quality);
-                if enc.encode_image(&image).is_err() {
-                    return Ok(CmsReply::internal_error("Thumbnail encoding failed"));
-                };
-                Ok(CmsReply::ok(img_data, "image/jpeg"))
-            } else {
-                Ok(CmsReply::ok(img_data, mime))
-            }
+            Ok(CmsReply::ok(img_data, mime))
         }
     }
 

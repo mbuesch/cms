@@ -19,6 +19,7 @@ pub enum HttpStatus {
     NotFound = 404,
     #[default]
     InternalServerError = 500,
+    ServiceUnavailable = 503,
 }
 
 impl From<HttpStatus> for u32 {
@@ -35,6 +36,7 @@ impl fmt::Display for HttpStatus {
             Self::BadRequest => "Bad Request",
             Self::NotFound => "Not Found",
             Self::InternalServerError => "Internal Server Error",
+            Self::ServiceUnavailable => "Service Unavailable",
         };
         write!(f, "{} {}", *self as u16, text)
     }
@@ -113,6 +115,21 @@ impl CmsReply {
             body: format!(
                 r#"<p style="font-size: large;">{}: {}</p>"#,
                 HttpStatus::InternalServerError,
+                msg
+            )
+            .into_bytes(),
+            mime: "text/html".to_string(),
+            error_msg: msg.to_string(),
+            ..Default::default()
+        }
+    }
+
+    pub fn service_unavailable(msg: &str) -> Self {
+        Self {
+            status: HttpStatus::ServiceUnavailable,
+            body: format!(
+                r#"<p style="font-size: large;">{}: {}</p>"#,
+                HttpStatus::ServiceUnavailable,
                 msg
             )
             .into_bytes(),

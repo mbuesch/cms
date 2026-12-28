@@ -228,8 +228,8 @@ fn main() -> ah::Result<()> {
 
     runtime::Builder::new_multi_thread()
         .worker_threads(opts.worker_threads.into())
-        .max_blocking_threads(opts.worker_threads.into())
-        .thread_keep_alive(Duration::from_millis(1000))
+        .max_blocking_threads(usize::from(opts.worker_threads) * 10)
+        .thread_keep_alive(Duration::from_millis(3000))
         .enable_all()
         .build()
         .context("Tokio runtime builder")?
