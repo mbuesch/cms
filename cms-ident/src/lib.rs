@@ -226,10 +226,15 @@ impl Ident {
         }
 
         // Check if each ident path element contains only valid characters.
-        for (i, elem) in self.elements().enumerate() {
+        let mut elements = self.elements().enumerate().peekable();
+        while let Some((i, elem)) = elements.next() {
             // Path depth too deep?
             if i >= max_ident_depth {
                 return Err(err!("Invalid identifier: Ident path too deep."));
+            }
+            // Empty element in the middle of the path?
+            if elem.is_empty() && i > 0 && elements.peek().is_some() {
+                return Err(err!("Invalid identifier: Empty path element."));
             }
             // Path element contains invalid characters?
             check_ident_elem(elem, elem_fmt)?;
@@ -474,6 +479,22 @@ impl CheckedIdent {
         }
 
         url
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_empty_elements() {
+        let is_valid = |s: &str| s.parse::<Ident>().unwrap().into_checked().is_ok();
+        for valid in ["", "a", "a/b", "/a", "a/"] {
+            assert!(is_valid(valid), "{valid}");
+        }
+        for invalid in ["a//b", "a///b", "a//", "//a", "//"] {
+            assert!(!is_valid(invalid), "{invalid}");
+        }
     }
 }
 
